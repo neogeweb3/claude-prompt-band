@@ -517,7 +517,8 @@ export function register(on) {
       background = foldBackground(G, list, bgSeen, at, await endedInLog($, gone))
       await save($)
     } else background = list.length
-    backgroundWork = list.map((b) => clip(String(b.description || ''), 80)).filter(Boolean).slice(0, 5)
+    // what the fork is told Claude waits on: never an Artifact page's watcher (it does no work)
+    backgroundWork = list.filter((b) => !isWatcher(b)).map((b) => clip(String(b.description || ''), 80)).filter(Boolean).slice(0, 5)
     return next(e)
   })
 

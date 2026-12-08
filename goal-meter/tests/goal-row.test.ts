@@ -807,6 +807,31 @@ test('while Claude waits on background work, a fork of the conversation is asked
   expect(asked).toHaveLength(2)
 })
 
+test('the fork is not told about Artifact watchers as background work (Vigil REVIEW-38, 2026-12-08)', async ($, on) => {
+  on('ui.render', { component: 'AbovePrompt' }, ($, e) => $.ui.resolve(e).Box({ children: [] }))
+  on('tool.call', () => ({ result: 'engine' }))
+  on('turn.start', (_$, e) => ({ turnId: e.turnId }))
+  on('turn.complete', () => ({ text: '' }))
+  on('classic.Stop', () => ({}))
+  on('store.set', () => ({ value: undefined }))
+  const asked: string[] = []
+  on('model.fork', (_$, e) => { asked.push(e.prompt); return { value: { isAnswered: true, text: '30' } } })
+  const clock = mock.clock(on)
+  const min = (m: number) => clock.advance(m * 60000)
+  await min(1)
+  await $.turn.start({ text: '跑门禁', turnId: 't1' })
+  await $.tool.call({ tool: 'mcp__goal-meter__tasks', action: 'plan', goal: '门禁', tasks: [{ title: '全量门禁', size: 'L', minutes: 20 }] } as never)
+  await $.tool.call({ tool: 'Bash', command: 'run', description: 'Run full verify-native gate', run_in_background: true } as never)
+  // Claude Code keeps a watcher on each page the Artifact tool publishes; it is not work Claude waits on
+  const watcher = { id: 'w1', type: 'monitor', status: 'running', description: 'live updates for artifact Cursor review notes' }
+  await $.classic.Stop({ stop_hook_active: false, background_tasks: [{ id: 'b1', type: 'shell', status: 'running', description: 'Run full verify-native gate' }, watcher] } as never)
+  await $.turn.complete({ reason: 'answer', answer: '', durationMs: 1, isAborted: false, turnId: 't1' })
+  await min(5.5)
+  expect(asked).toHaveLength(1)
+  expect(asked[0]).toContain('Run full verify-native gate')
+  expect(asked[0]).not.toContain('live updates for artifact')
+})
+
 test('an answer is taken as given, so a step is not asked again and again (6 forks in 90 seconds, 2026-10-08)', async ($, on) => {
   on('ui.render', { component: 'AbovePrompt' }, ($, e) => $.ui.resolve(e).Box({ children: [] }))
   on('tool.call', () => ({ result: 'engine' }))
